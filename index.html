@@ -1918,13 +1918,13 @@ footer p{font-size:12.5px}
       <div class="hero-card" aria-label="Popular right now">
         <h3>Popular right now</h3>
         <p style="color:#5b6472;font-size:14px;margin:6px 0 8px">Real starting prices from the live AvitPrint catalogue. Tap any item to configure it.</p>
-        <div class="mini-row"><span>Business Cards · Matte or glossy</span><span class="price">From ₦31,360</span></div>
-        <div class="mini-row"><span>Flyers · A5 and A4</span><span class="price">From ₦16,660</span></div>
-        <div class="mini-row"><span>T-Shirts · Full-colour cotton</span><span class="price">From ₦10,290</span></div>
-        <div class="mini-row"><span>Roll-up Banners · Stand included</span><span class="price">From ₦28,000</span></div>
-        <div class="mini-row"><span>Mugs · Dishwasher safe ceramic</span><span class="price">From ₦4,500</span></div>
-        <div class="mini-row"><span>Desk Calendars · A5, A6 and A4 tent</span><span class="price">From ₦6,000</span></div>
-        <div class="mini-row"><span>Luxury Gift Boxes · Foil and full-colour print</span><span class="price">From ₦425,000</span></div>
+        <div class="mini-row"><span>Business Cards · Matte or glossy</span><span class="price">From ₦313.60 each, 100 cards ₦31,360</span></div>
+        <div class="mini-row"><span>Flyers · A5 and A4</span><span class="price">From ₦166.60 each, 100 flyers ₦16,660</span></div>
+        <div class="mini-row"><span>T-Shirts · Full-colour cotton</span><span class="price">From ₦10,290 each</span></div>
+        <div class="mini-row"><span>Roll-up Banners · Stand included</span><span class="price">From ₦28,000 each</span></div>
+        <div class="mini-row"><span>Mugs · Dishwasher safe ceramic</span><span class="price">From ₦4,500 each</span></div>
+        <div class="mini-row"><span>Desk Calendars · A5, A6 and A4 tent</span><span class="price">From ₦6,000 each</span></div>
+        <div class="mini-row"><span>Luxury Gift Boxes · Foil and full-colour print</span><span class="price">From ₦8,500 each, 50 boxes ₦425,000</span></div>
         <button class="btn btn-brand" style="width:100%;margin-top:14px" onclick="openProduct('business-cards')">Start with Business Cards</button>
         <p style="font-size:12.5px;color:#8490a3;margin:10px 0 0;text-align:center">Free digital proof before print on every order.</p>
       </div>
@@ -2293,7 +2293,7 @@ footer p{font-size:12.5px}
     <div class="track-search"><input id="trackInput" type="text" placeholder="Job number or phone number" aria-label="Job number or phone number"><button class="btn btn-buynow" id="trackGo" type="button" style="min-height:40px">Track job</button></div>
     <div id="trackResult"></div>
     <h4 style="font-size:13.5px;margin:16px 0 0">My orders</h4>
-    <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Orders you place in this preview, with their saved designs. Reorder the same job in one tap.</p>
+    <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Orders you place here, with their saved designs. Reorder the same job in one tap.</p>
     <div id="myOrders"></div>
   </div>
 </div>
@@ -4393,7 +4393,7 @@ function renderMyOrders(){
 }
 function runTrack(){
   var o = findOrder($("trackInput").value);
-  $("trackResult").innerHTML = o ? orderDetailHtml(o) : '<p style="font-size:12.5px;color:var(--muted);margin-top:10px">No job found for that number or phone in this preview. Check the job number on your success screen, for example AVP-2026-1001.</p>';
+  $("trackResult").innerHTML = o ? orderDetailHtml(o) : '<p style="font-size:12.5px;color:var(--muted);margin-top:10px">No job found for that number or phone. Check the job number on your success screen, for example AVP-2026-1001.</p>';
 }
 function openTrack(prefill){
   renderMyOrders();
@@ -4650,7 +4650,7 @@ function renderAccount(){
   $("acctBody").innerHTML =
     '<div class="acct-actions"><button class="btn btn-buynow" id="acctTrackBtn" type="button" style="flex:1">📦 Track job</button><button class="btn btn-outline" id="acctSignOutBtn" type="button" style="flex:1">Sign out</button></div>'
     + '<h4 class="acct-sec">My orders</h4><div id="acctOrders"></div>'
-    + '<h4 class="acct-sec">Saved designs</h4><p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Designs you saved in the Design it yourself studio in this preview.</p><div id="acctDesigns"></div>'
+    + '<h4 class="acct-sec">Saved designs</h4><p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Designs you saved in the Design it yourself studio.</p><div id="acctDesigns"></div>'
     + '<h4 class="acct-sec">Saved addresses</h4><div id="acctAddresses"></div>'
     + '<div class="auth-form" style="margin-top:10px"><label>Label<input id="addrLabel" type="text" placeholder="Home, Office, Shop..."></label><label>State<select id="addrState">'+stateOpts+'</select></label><label>Delivery address<textarea id="addrText" placeholder="Street, area, landmark"></textarea></label><label>Phone for this address (optional)<input id="addrPhone" type="tel" placeholder="Phone number"></label></div>'
     + '<button class="btn btn-outline" id="addrAdd" type="button" style="width:100%">Save address</button>';
@@ -4658,7 +4658,7 @@ function renderAccount(){
   $("acctSignOutBtn").addEventListener("click", doSignOut);
   var mineIdx=[]; orders.forEach(function(o,i){ if(o.owner===u.email) mineIdx.push(i); });
   var ob=$("acctOrders");
-  if(!mineIdx.length){ ob.innerHTML='<p class="acct-empty">No orders under this account yet in this preview. Orders you place while signed in show here, and a guest order made with this email or phone is claimed to your account when you create it.</p>'; }
+  if(!mineIdx.length){ ob.innerHTML='<p class="acct-empty">No orders under this account yet. Orders you place while signed in show here, and a guest order made with this email or phone is claimed to your account when you create it.</p>'; }
   else { ob.innerHTML = mineIdx.map(function(i){ return orderCardHtml(orders[i], i); }).join(""); bindOrderCards(ob); }
   var db=$("acctDesigns");
   if(!savedDesigns.length){ db.innerHTML='<p class="acct-empty">No saved designs yet. Open any product, tap Design it yourself, and save a design, it will show here.</p>'; }
