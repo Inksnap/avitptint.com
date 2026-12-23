@@ -1,0 +1,35 @@
+/* AvitPrint enhancements. Shared by the home page and every product page.
+   Safe fixes only. No layout redesign. */
+html{overflow-x:clip}
+body{overflow-x:clip;max-width:100%}
+img,video,canvas,svg{max-width:100%}
+:focus-visible{outline:3px solid #f03d17;outline-offset:2px;border-radius:4px}
+.skip-link{position:absolute;left:-9999px;top:0;background:#111827;color:#fff;padding:12px 16px;z-index:999;border-radius:0 0 10px 0;font-weight:700}
+.skip-link:focus{left:0}
+/* Tap targets. Keep small icon buttons easy to tap on phones. */
+.hicon,.icon-btn,.close-x,.lb-close,.lb-nav,.spec-x{min-width:44px;min-height:44px}
+.signin-btn,.track-btn,.avatar-btn{min-height:44px}
+.catnav button,.feed-tab,.goal-card{min-height:44px}
+footer a{display:inline-flex;align-items:center;min-height:44px;padding:4px 0}
+.aadd,.wish2{min-height:44px}
+.wish2{min-width:44px}
+.qtyctl button,.remove,.pay-m{min-width:44px;min-height:44px}
+.cmp-check{display:inline-flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+.cmp-check input{width:20px;height:20px;flex:none}
+.recent-chip{min-height:48px}
+.saved-note-hint{font-size:12px;color:var(--muted,#5b6472);margin-top:6px}
+.order-request-note{font-size:12.5px;line-height:1.5;margin-top:10px}
+/* Tables and wide blocks scroll inside their box, not the whole page. */
+.mini-table{display:block;overflow-x:auto;max-width:100%}
+@media (max-width:520px){
+  .checkout-grid{grid-template-columns:1fr}
+  .pay-methods{flex-wrap:wrap}
+  .pay-m{flex:1 1 30%}
+  .stepper span{flex:1 1 45%}
+  .searchbar input{min-width:0}
+  .head-actions{flex-wrap:wrap;justify-content:flex-end}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
