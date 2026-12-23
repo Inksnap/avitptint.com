@@ -2078,7 +2078,8 @@ footer p{font-size:12.5px}
             </select>
           </div>
           <p class="swipe-hint" aria-hidden="true">Swipe to see more <span>→</span></p>
-          <div class="grid" id="productGrid"></div>
+          <div class="grid" id="productGrid" style="overflow-anchor:none"></div>
+          <div id="gridMoreWrap" style="text-align:center;margin:18px 0 6px;display:none;overflow-anchor:none"><button type="button" class="btn btn-brand" id="gridMoreBtn">Show more products</button><p id="gridMoreText" style="color:var(--muted);font-size:13px;margin:8px 0 0"></p></div>
         </div>
       </div>
     </div>
@@ -2911,7 +2912,7 @@ function filtered(){
 function acardHtml(p){
   var bulkPc = fmt2(unitPrice(p)*0.90);
   return '<article class="acard">'
-    + '<div class="aphoto" style="background:'+p.color+'" data-view="'+p.id+'" role="button" aria-label="View '+p.name+' options"><span class="glyph">'+p.glyph+'</span>' + (p.noimg?"":'<img src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">')
+    + '<div class="aphoto" style="background:'+p.color+'" data-view="'+p.id+'" role="button" aria-label="View '+p.name+' options"><span class="glyph">'+p.glyph+'</span>' + (p.noimg?"":'<img loading="lazy" decoding="async" fetchpriority="low" src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">')
     + (p.quote||p.perOrder?"":'<span class="disc">-10%</span>') + (p.badge?'<span class="hot">🔥 HOT</span>':"") + newChipHtml(p)
     + '<button class="wish2 '+(wishlist[p.id]?"on":"")+'" data-wish="'+p.id+'" aria-label="Save '+p.name+' to wishlist">'+(wishlist[p.id]?"♥":"♡")+'</button></div>'
     + '<div class="abody"><h3 class="aname" data-view="'+p.id+'" role="button">'+p.name+'</h3>'
@@ -2929,16 +2930,70 @@ function acardHtml(p){
     + '<button class="aadd" data-add="'+p.id+'" type="button">🛒 Add to Cart</button>'
     + '</div></article>';
 }
+/* Speed: render the All Products grid 24 cards at a time so the browser
+   does not download every product photo on first load. More cards are
+   appended automatically on scroll, or with the Show more button, without
+   rebuilding the cards already on screen. Any filter, search or sort
+   change resets back to the first 24. */
+var gridLimit = 24, gridSig = "", gridRendered = 0, gridTotal = 0, gridScrollBound = false, gridCheckQueued = false;
+function gridSignature(){ return [state.cat, state.q, state.sort, state.maxPrice, state.rushOnly, state.wishOnly, state.maxDays].join("|"); }
+/* Load the next 24 when the end of the grid gets close. On phones the grid
+   swipes sideways, so closeness is measured on the grid's own scroll. On
+   desktop the grid is a normal vertical grid, so the Show more block below
+   it is the marker. */
+function gridMaybeMore(){
+  if(gridTotal <= gridLimit) return;
+  var g = $("productGrid");
+  var horizontal = g.scrollWidth > g.clientWidth + 50 && /auto|scroll/.test(getComputedStyle(g).overflowX);
+  var nearEnd = horizontal
+    ? g.scrollLeft + g.clientWidth > g.scrollWidth - 600
+    : $("gridMoreWrap").getBoundingClientRect().top < window.innerHeight + 600;
+  if(nearEnd){ gridLimit += 24; renderGrid(); }
+}
+function gridQueueCheck(){
+  if(gridCheckQueued) return;
+  gridCheckQueued = true;
+  requestAnimationFrame(function(){ gridCheckQueued = false; gridMaybeMore(); });
+}
+function bindGridCards(root){
+  root.querySelectorAll("[data-compare]").forEach(function(cb){ cb.addEventListener("change", function(){ toggleCompare(cb.getAttribute("data-compare"), cb.checked); }); });
+  root.querySelectorAll("[data-wish]").forEach(function(b){ b.addEventListener("click", function(e){ e.stopPropagation(); toggleWish(b.getAttribute("data-wish")); }); });
+  root.querySelectorAll("[data-add]").forEach(function(b){ b.addEventListener("click", function(){ openProduct(b.getAttribute("data-add")); }); });
+  root.querySelectorAll("[data-view]").forEach(function(b){ b.addEventListener("click", function(){ openProduct(b.getAttribute("data-view")); }); });
+}
 function renderGrid(){
   $("productGrid").className = "grid" + (state.view==="list" ? " list" : "");
+  var sig = gridSignature();
+  var sigChanged = sig !== gridSig;
+  if(sigChanged){ gridSig = sig; gridLimit = 24; $("productGrid").scrollLeft = 0; }
   var list = filtered();
-  $("showingText").innerHTML = "Showing <b>"+list.length+" of "+PRODUCTS.length+"</b> products" + (state.cat!=="all" ? " in <b>"+CATNAME[state.cat]+"</b>" : "") + (state.q ? ' for "<b>'+state.q.replace(/</g,"&lt;")+'</b>"' : "");
-  if(!list.length){ $("productGrid").innerHTML = '<div class="empty"><h3 style="color:var(--ink)">No products match that search</h3><p>Try a different word, or clear the filters to see all '+PRODUCTS.length+' products.</p><button class="btn btn-brand" onclick="clearAll()">Clear filters</button></div>'; return; }
-  $("productGrid").innerHTML = list.map(acardHtml).join("");
-  document.querySelectorAll("[data-compare]").forEach(function(cb){ cb.addEventListener("change", function(){ toggleCompare(cb.getAttribute("data-compare"), cb.checked); }); });
-  document.querySelectorAll("[data-wish]").forEach(function(b){ b.addEventListener("click", function(e){ e.stopPropagation(); toggleWish(b.getAttribute("data-wish")); }); });
-  document.querySelectorAll("[data-add]").forEach(function(b){ b.addEventListener("click", function(){ openProduct(b.getAttribute("data-add")); }); });
-  document.querySelectorAll("[data-view]").forEach(function(b){ b.addEventListener("click", function(){ openProduct(b.getAttribute("data-view")); }); });
+  var shown = Math.min(gridLimit, list.length);
+  $("showingText").innerHTML = "Showing <b>"+shown+" of "+list.length+"</b> products" + (state.cat!=="all" ? " in <b>"+CATNAME[state.cat]+"</b>" : "") + (state.q ? ' for "<b>'+state.q.replace(/</g,"&lt;")+'</b>"' : "");
+  gridTotal = list.length;
+  if(!list.length){ $("productGrid").innerHTML = '<div class="empty"><h3 style="color:var(--ink)">No products match that search</h3><p>Try a different word, or clear the filters to see all '+PRODUCTS.length+' products.</p><button class="btn btn-brand" onclick="clearAll()">Clear filters</button></div>'; $("gridMoreWrap").style.display = "none"; gridRendered = 0; return; }
+  if(!sigChanged && gridRendered > 0 && gridLimit > gridRendered){
+    var tmp = document.createElement("div");
+    tmp.innerHTML = list.slice(gridRendered, gridLimit).map(acardHtml).join("");
+    while(tmp.firstChild){ var node = tmp.firstChild; $("productGrid").appendChild(node); bindGridCards(node); }
+  } else {
+    $("productGrid").innerHTML = list.slice(0, gridLimit).map(acardHtml).join("");
+    bindGridCards(document);
+  }
+  gridRendered = shown;
+  var moreWrap = $("gridMoreWrap");
+  if(list.length > gridLimit){
+    moreWrap.style.display = "block";
+    $("gridMoreText").textContent = "Showing "+shown+" of "+list.length+" products. Scroll down or tap the button to see more.";
+    $("gridMoreBtn").onclick = function(){ gridLimit += 24; renderGrid(); };
+    if(!gridScrollBound){
+      gridScrollBound = true;
+      window.addEventListener("scroll", gridQueueCheck, {passive: true});
+      $("productGrid").addEventListener("scroll", gridQueueCheck, {passive: true});
+    }
+    gridQueueCheck();
+  } else {
+    moreWrap.style.display = "none";
+  }
 }
 function toggleWish(id){ wishlist[id]=!wishlist[id]; if(!wishlist[id]) delete wishlist[id]; updateCounts(); renderGrid(); toast(wishlist[id]?"Saved to wishlist":"Removed from wishlist"); }
 function toggleCompare(id, on){
@@ -2961,7 +3016,7 @@ function renderCompare(){
 }
 function pushRecent(id){
   recentIds = recentIds.filter(function(x){ return x!==id; }); recentIds.unshift(id); recentIds = recentIds.slice(0,6);
-  if(recentIds.length){ $("recentWrap").style.display="block"; $("recentStrip").innerHTML = recentIds.map(function(rid){ var p=productById(rid); return '<button class="recent-chip" onclick="openProduct(\''+rid+'\')"><img src="'+imgUrl(rid)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.style.display=\'none\'"><span>'+p.name+' · '+fromText(p)+'</span></button>'; }).join(""); }
+  if(recentIds.length){ $("recentWrap").style.display="block"; $("recentStrip").innerHTML = recentIds.map(function(rid){ var p=productById(rid); return '<button class="recent-chip" onclick="openProduct(\''+rid+'\')"><img loading="lazy" decoding="async" fetchpriority="low" src="'+imgUrl(rid)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.style.display=\'none\'"><span>'+p.name+' · '+fromText(p)+'</span></button>'; }).join(""); }
 }
 function clearAll(){ state={cat:"all",q:"",sort:"featured",maxPrice:999999999,rushOnly:false,wishOnly:false,view:state.view,maxDays:99}; compareSet={}; renderCompareBar(); $("shopSearch").value=""; $("topSearch").value=""; $("sortSel").value="featured"; $("priceFilter").value="999999999"; var pr=$("priceRange"); if(pr){ pr.value=250000; $("priceRangeLabel").textContent="Up to ₦250,000"; } var df=$("daysFilter"); if(df) df.value="99"; $("rushFilter").checked=false; $("wishOnly").checked=false; renderCats(); renderGrid(); }
 
@@ -3005,11 +3060,11 @@ function galleryHtml(p){
   galIdx=0; galScale=1; galX=0; galY=0;
   var mainInner = p.noimg
     ? '<span class="gal-glyph">'+p.glyph+'</span>'
-    : '<img id="galMain" class="gal-img gv-fullview" src="'+galViewSrc(p,0)+'" data-fb="'+imgUrl(p.id)+'" alt="'+p.name+' by AvitPrint, full view" title="'+p.name+' by AvitPrint, full view" draggable="false" onerror="galFb(this)">';
+    : '<img fetchpriority="high" decoding="async" id="galMain" class="gal-img gv-fullview" src="'+galViewSrc(p,0)+'" data-fb="'+imgUrl(p.id)+'" alt="'+p.name+' by AvitPrint, full view" title="'+p.name+' by AvitPrint, full view" draggable="false" onerror="galFb(this)">';
   var thumbs = GAL_VIEWS.map(function(v,i){
     var tInner = p.noimg
       ? '<span class="gal-glyph">'+p.glyph+'</span>'
-      : '<img class="'+v.cls+'" src="'+galViewSrc(p,i)+'" data-fb="'+imgUrl(p.id)+'" alt="'+p.name+' by AvitPrint, '+v.label+'" title="'+p.name+' by AvitPrint, '+v.label+'" draggable="false" onerror="galFb(this)">';
+      : '<img loading="lazy" decoding="async" fetchpriority="low" class="'+v.cls+'" src="'+galViewSrc(p,i)+'" data-fb="'+imgUrl(p.id)+'" alt="'+p.name+' by AvitPrint, '+v.label+'" title="'+p.name+' by AvitPrint, '+v.label+'" draggable="false" onerror="galFb(this)">';
     return '<button type="button" class="gthumb'+(i===0?" active":"")+'" data-gidx="'+i+'" aria-label="Show '+v.label.toLowerCase()+' of '+p.name+'"><span class="gthumb-img" style="background:'+p.color+'">'+tInner+'</span><span class="gthumb-lbl">'+v.label+'</span></button>';
   }).join("");
   return '<div class="gallery"><div class="gallery-main" id="galMainWrap" style="background:'+p.color+'"><div class="gal-stage" id="galStage">'+mainInner+'<div class="gal-fx" id="galFx"></div></div>'
@@ -3171,17 +3226,17 @@ function isSizeGroup(label){ var l=(label||"").toLowerCase(); return l.indexOf("
 function isThickGroup(label, choice){ var l=(label||"").toLowerCase(); return l.indexOf("stock")>-1||l.indexOf("paper")>-1||l.indexOf("thickness")>-1||(choice||"").toLowerCase().indexOf("gsm")>-1; }
 function specThumbHtml(group, choice){
   var p=activeProduct; var fk=finishKind(choice);
-  var mf=optMockFile(group.label, choice); if(mf && !isColourGroup(group)) return '<img class="spec-mock" src="assets/images/options/'+mf+'" alt="" loading="lazy" onerror="this.remove()">';
+  var mf=optMockFile(group.label, choice); if(mf && !isColourGroup(group)) return '<img class="spec-mock" src="assets/images/options/'+mf+'" alt="" loading="lazy" decoding="async" fetchpriority="low" onerror="this.remove()">';
   if(isSizeGroup(group.label)){ var d=parseDims(choice); var r=d.w/d.h; var w=r>=1?40:Math.max(14,40*r), h=r>=1?Math.max(14,40/r):40; return '<span class="mini-rect" style="width:'+Math.round(w)+'px;height:'+Math.round(h)+'px"></span>'; }
   if(isThickGroup(group.label, choice)){ var n=layerCount(choice); var s=""; for(var i=0;i<n;i++) s+='<i style="width:38px"></i>'; return '<span class="mini-layers">'+s+'</span>'; }
-  if(fk && !p.noimg) return '<img src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()"><span class="pfx fx-'+fk+'"></span>';
-  if(!p.noimg && (group.label.toLowerCase().indexOf("finish")>-1)) return '<img src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">';
+  if(fk && !p.noimg) return '<img loading="lazy" decoding="async" fetchpriority="low" src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()"><span class="pfx fx-'+fk+'"></span>';
+  if(!p.noimg && (group.label.toLowerCase().indexOf("finish")>-1)) return '<img loading="lazy" decoding="async" fetchpriority="low" src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">';
   if(isColourGroup(group)) return colourVisual(choice);
   return optTile(group.label, choice);
 }
 function specPreviewHtml(group, choice){
   var p=activeProduct; var fk=finishKind(choice);
-  var mf2=optMockFile(group.label, choice); if(mf2 && !isColourGroup(group)) return '<img class="pimg" src="assets/images/options/'+mf2+'" alt="'+esc(choice)+' mockup" loading="lazy" onerror="this.remove()">';
+  var mf2=optMockFile(group.label, choice); if(mf2 && !isColourGroup(group)) return '<img class="pimg" src="assets/images/options/'+mf2+'" alt="'+esc(choice)+' mockup" loading="lazy" decoding="async" fetchpriority="low" onerror="this.remove()">';
   if(isSizeGroup(group.label)){
     var d=parseDims(choice); var r=d.w/d.h; var W,H; if(r>=1){ W=230; H=Math.max(70,230/r); } else { H=200; W=Math.max(70,200*r); }
     return '<div class="size-stage"><div class="size-rect" style="width:'+Math.round(W)+'px;height:'+Math.round(H)+'px"></div>'+HAND_SVG+'<div class="size-ruler"></div></div>';
@@ -3191,7 +3246,7 @@ function specPreviewHtml(group, choice){
     return '<div class="thick-stack">'+s+'</div>';
   }
   if(p.noimg) return '<span style="font-size:84px;color:#fff;position:relative;z-index:2">'+p.glyph+'</span>'+(fk?'<span class="pfx fx-'+fk+'"></span>':"");
-  return '<img class="pimg" src="'+imgUrl(p.id)+'" alt="'+esc(p.name)+' preview with '+esc(choice)+'" title="'+esc(p.name)+' preview with '+esc(choice)+'" onerror="this.remove()">'+(fk?'<span class="pfx fx-'+fk+'"></span>':"");
+  return '<img loading="lazy" decoding="async" fetchpriority="low" class="pimg" src="'+imgUrl(p.id)+'" alt="'+esc(p.name)+' preview with '+esc(choice)+'" title="'+esc(p.name)+' preview with '+esc(choice)+'" onerror="this.remove()">'+(fk?'<span class="pfx fx-'+fk+'"></span>':"");
 }
 function specPreviewCaption(group, choice){
   var fk=finishKind(choice);
@@ -3259,7 +3314,7 @@ function tierTableHtml(p, activeQ){
 function relatedHtml(p){
   var rel = PRODUCTS.filter(function(x){ return x.id!==p.id && x.cats.some(function(c){ return p.cats.indexOf(c)>-1; }); }).slice(0,4);
   if(rel.length<4){ PRODUCTS.forEach(function(x){ if(rel.length<4 && x.id!==p.id && rel.indexOf(x)===-1) rel.push(x); }); }
-  return rel.map(function(r){ return '<button class="rel-card" data-rel="'+r.id+'"><span class="rel-img" style="background:'+r.color+'"><span class="glyph">'+r.glyph+'</span>'+(r.noimg?"":'<img src="'+imgUrl(r.id)+'" alt="'+r.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+r.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">')+'</span><span class="rel-body"><b>'+r.name+'</b><span>'+fromText(r)+'</span></span></button>'; }).join("");
+  return rel.map(function(r){ return '<button class="rel-card" data-rel="'+r.id+'"><span class="rel-img" style="background:'+r.color+'"><span class="glyph">'+r.glyph+'</span>'+(r.noimg?"":'<img loading="lazy" decoding="async" fetchpriority="low" src="'+imgUrl(r.id)+'" alt="'+r.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+r.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">')+'</span><span class="rel-body"><b>'+r.name+'</b><span>'+fromText(r)+'</span></span></button>'; }).join("");
 }
 /* --- Stepped configurator helpers (v9) --- */
 var CFG_STEP_TITLES=["Size & material","Finish & print sides","Quantity","Design & delivery"];
@@ -3843,7 +3898,7 @@ function optMockFile(label, choice){
   return null;
 }
 function optMockFallback(img){ var s=img.parentNode; if(!s) return; var l=s.getAttribute('data-label')||'', ch=s.getAttribute('data-choice')||''; s.classList.remove('opt-tile-mock'); s.innerHTML=iconFor(l, ch); }
-function optTile(label, choice){ var f=optMockFile(label, choice); if(f){ return '<span class="opt-tile opt-tile-mock" data-label="'+esc(label)+'" data-choice="'+esc(choice)+'" aria-hidden="true"><img src="assets/images/options/'+f+'" alt="" loading="lazy" onerror="optMockFallback(this)"></span>'; } return '<span class="opt-tile" aria-hidden="true">'+iconFor(label, choice)+'</span>'; }
+function optTile(label, choice){ var f=optMockFile(label, choice); if(f){ return '<span class="opt-tile opt-tile-mock" data-label="'+esc(label)+'" data-choice="'+esc(choice)+'" aria-hidden="true"><img src="assets/images/options/'+f+'" alt="" loading="lazy" decoding="async" fetchpriority="low" onerror="optMockFallback(this)"></span>'; } return '<span class="opt-tile" aria-hidden="true">'+iconFor(label, choice)+'</span>'; }
 function iconFor(label, choice){
   var L=(label||"").toLowerCase(), c=(choice||"").toLowerCase();
   function rect(x,y,w,h,r){ return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+(r||0)+'"/>'; }
@@ -4501,7 +4556,7 @@ function renderModalForm(){
   var delCards = '<button type="button" class="dcard '+(activeDelivery==="lagos"?"active":"")+'" data-del="lagos"><b>Lagos · ₦2,500 (estimated)</b><span>1 to 2 business days after production (estimated)</span></button>'
     + '<button type="button" class="dcard '+(activeDelivery==="other"?"active":"")+'" data-del="other"><b>Other states · ₦5,500 (estimated)</b><span>3 to 5 business days after production (estimated)</span></button>'
     + '<button type="button" class="dcard '+(activeDelivery==="pickup"?"active":"")+'" data-del="pickup"><b>Pickup in Lagos · Free</b><span>Collect from us when your order is ready</span></button>';
-  var s4Html = '<div class="cfg-group"><label>Design</label><div class="dcards">'+designCards+'</div><button type="button" class="studio-open-btn" data-studio="1">✎ Design it yourself in the studio</button>'+(activeSavedDesign ? '<div class="saved-design"><img src="'+activeSavedDesign.preview+'" alt="Your saved design preview"><div><b>Your design is saved with this order</b><span>'+esc(activeSavedDesign.summary)+'</span></div><button type="button" data-studio="1">Edit</button></div>' : '')+'</div>'
+  var s4Html = '<div class="cfg-group"><label>Design</label><div class="dcards">'+designCards+'</div><button type="button" class="studio-open-btn" data-studio="1">✎ Design it yourself in the studio</button>'+(activeSavedDesign ? '<div class="saved-design"><img loading="lazy" decoding="async" fetchpriority="low" src="'+activeSavedDesign.preview+'" alt="Your saved design preview"><div><b>Your design is saved with this order</b><span>'+esc(activeSavedDesign.summary)+'</span></div><button type="button" data-studio="1">Edit</button></div>' : '')+'</div>'
     + '<div class="cfg-group"><label>Turnaround: <span class="sel-val">'+esc(activeTurnaround)+'</span></label><div class="pills">'+turnPills+'</div></div>'
     + '<div class="cfg-group"><label>Delivery</label><div class="dcards">'+delCards+'</div></div>'
     + '<div class="ship-box"><div class="ship-row"><b>🚚 Delivery</b><span>Lagos 1 to 2 business days · Other states 3 to 5 business days, after production</span></div><div class="ship-row"><b>✓ Proof</b><span>Free digital proof sent for your approval before we print</span></div><div class="ship-row"><b>↺ Reorder</b><span>Your chosen options are saved in the cart, so reordering takes seconds</span></div></div>'
@@ -4525,7 +4580,7 @@ function renderModalForm(){
       : '<div class="price-block"><span class="pb-total">'+fmt2(basePriceFor(p))+'</span>'+'<div class="pb-sub">'+(p.id==="wedding-programme" ? (activeOptions["Format"]==="Magazine" ? 'Magazine price for '+p.minQty+' '+p.unit+' · A5 booklet is ₦74,970 per 50 · bulk tiers take up to 10% more off per piece' : 'A5 price for '+p.minQty+' '+p.unit+' · Magazine is ₦133,280 per 50 · bulk tiers take up to 10% more off per piece') : (variantNote(p) || ('Starting price for '+p.minQty+' '+p.unit+' · bulk tiers take up to 10% more off per piece')))+'</div></div>')
     + '<div class="sold-row"><span>Free digital proof before print</span></div>'
     + '<button type="button" class="studio-open-btn" data-studio="1">✎ Design it yourself · put your logo and text on this product</button>'
-    + (activeSavedDesign ? '<div class="saved-design"><img src="'+activeSavedDesign.preview+'" alt="Your saved design preview"><div><b>Your design is saved</b><span>'+esc(activeSavedDesign.summary)+'</span></div><button type="button" data-studio="1">Edit</button></div>' : '')
+    + (activeSavedDesign ? '<div class="saved-design"><img loading="lazy" decoding="async" fetchpriority="low" src="'+activeSavedDesign.preview+'" alt="Your saved design preview"><div><b>Your design is saved</b><span>'+esc(activeSavedDesign.summary)+'</span></div><button type="button" data-studio="1">Edit</button></div>' : '')
     + prog
     + cfgStepHtml(1, CFG_STEP_TITLES[0], esc(sum1), s1Html)
     + cfgStepHtml(2, CFG_STEP_TITLES[1], esc(sum2), s2Html)
@@ -4581,7 +4636,7 @@ function renderCart(){
     $("cartFoot").innerHTML=""; return;
   }
   $("cartBody").innerHTML = '<div class="stepper"><span class="on">1. Cart</span><span class="on">2. Your details</span><span>3. Free proof</span><span>4. Print &amp; delivery</span></div>' + cart.map(function(it,idx){
-    return '<div class="cart-item"><div class="thumb" style="background:'+it.color+'">'+it.glyph+'</div><div style="flex:1"><h4>'+it.name+'</h4><p>'+esc(it.opts||"")+'<br>Delivery: '+it.delivery+(it.fileName?'<br>Design file: '+esc(it.fileName):"")+(it.note?'<br>Note: '+esc(it.note):"")+(it.design&&it.design.preview?'<br>Your saved design:<img class="cart-design-thumb" src="'+it.design.preview+'" alt="Your saved design preview">':"")+'</p><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="qtyctl"><button data-dec="'+idx+'" aria-label="Reduce quantity">−</button><span>'+it.qty.toLocaleString()+'</span><button data-inc="'+idx+'" aria-label="Increase quantity">+</button></span><span style="font-weight:800">'+(isQuoteId(it.pid)?"Price on quote":fmt(it.total))+'</span><button class="remove" data-remove="'+idx+'">Remove</button></div><p style="font-size:12px">'+it.qty.toLocaleString()+' '+it.unit+(isQuoteId(it.pid)?' · price on quote, confirmed with your proof':' · '+fmt2(it.unitPrice)+' each')+'</p></div></div>';
+    return '<div class="cart-item"><div class="thumb" style="background:'+it.color+'">'+it.glyph+'</div><div style="flex:1"><h4>'+it.name+'</h4><p>'+esc(it.opts||"")+'<br>Delivery: '+it.delivery+(it.fileName?'<br>Design file: '+esc(it.fileName):"")+(it.note?'<br>Note: '+esc(it.note):"")+(it.design&&it.design.preview?'<br>Your saved design:<img loading="lazy" decoding="async" fetchpriority="low" class="cart-design-thumb" src="'+it.design.preview+'" alt="Your saved design preview">':"")+'</p><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span class="qtyctl"><button data-dec="'+idx+'" aria-label="Reduce quantity">−</button><span>'+it.qty.toLocaleString()+'</span><button data-inc="'+idx+'" aria-label="Increase quantity">+</button></span><span style="font-weight:800">'+(isQuoteId(it.pid)?"Price on quote":fmt(it.total))+'</span><button class="remove" data-remove="'+idx+'">Remove</button></div><p style="font-size:12px">'+it.qty.toLocaleString()+' '+it.unit+(isQuoteId(it.pid)?' · price on quote, confirmed with your proof':' · '+fmt2(it.unitPrice)+' each')+'</p></div></div>';
   }).join("");
   document.querySelectorAll("[data-remove]").forEach(function(b){ b.addEventListener("click", function(){ cart.splice(parseInt(b.getAttribute("data-remove"),10),1); updateCounts(); renderCart(); }); });
   document.querySelectorAll("[data-inc]").forEach(function(b){ b.addEventListener("click", function(){ changeCartQty(parseInt(b.getAttribute("data-inc"),10), 1); }); });
@@ -4710,7 +4765,7 @@ function attachAutocomplete(inputId){
     var q=input.value.trim().toLowerCase(); if(q.length<2){ list.classList.remove("show"); list.innerHTML=""; return; }
     var hits=PRODUCTS.filter(function(p){ return (p.name+" "+p.desc).toLowerCase().indexOf(q)>-1; }).slice(0,5);
     if(!hits.length){ list.classList.remove("show"); return; }
-    list.innerHTML=hits.map(function(p){ return '<button type="button" class="ac-item" data-ac="'+p.id+'"><img src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.style.display=\'none\'"><span><b>'+p.name+'</b><span>'+CATNAME[p.cats[0]]+' · '+fromText(p)+'</span></span></button>'; }).join("");
+    list.innerHTML=hits.map(function(p){ return '<button type="button" class="ac-item" data-ac="'+p.id+'"><img loading="lazy" decoding="async" fetchpriority="low" src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.style.display=\'none\'"><span><b>'+p.name+'</b><span>'+CATNAME[p.cats[0]]+' · '+fromText(p)+'</span></span></button>'; }).join("");
     list.classList.add("show");
     list.querySelectorAll("[data-ac]").forEach(function(b){ b.addEventListener("click", function(){ list.classList.remove("show"); openProduct(b.getAttribute("data-ac")); }); });
   });
@@ -4732,7 +4787,7 @@ function renderFlash(){
   $("flashRow").innerHTML = picks.map(function(p){
     var bulkTotal = unitPrice(p)*0.90*1000;
     var pu = p.unit.endsWith("s") ? p.unit : p.unit+"s";
-    return '<button class="fcard" data-flash="'+p.id+'" type="button"><span class="fimg" style="background:'+p.color+'"><span class="glyph">'+p.glyph+'</span>'+(p.noimg?"":'<img src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">')+'</span><span class="fb"><span class="fname">'+p.name+'</span><span class="fprice">'+priceText(p)+'</span>'+(p.quote?'<span class="fbulk">Final price confirmed with your free proof</span>':(p.perOrder?'<span class="fbulk">Starting price per order, not per piece</span>':'<span class="fbulk">or '+fmt(bulkTotal)+' for 1,000 '+pu+' in bulk</span><span class="fbulk">Top bulk tier: 10% off per piece</span>'))+'</span></button>';
+    return '<button class="fcard" data-flash="'+p.id+'" type="button"><span class="fimg" style="background:'+p.color+'"><span class="glyph">'+p.glyph+'</span>'+(p.noimg?"":'<img loading="lazy" decoding="async" fetchpriority="low" src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">')+'</span><span class="fb"><span class="fname">'+p.name+'</span><span class="fprice">'+priceText(p)+'</span>'+(p.quote?'<span class="fbulk">Final price confirmed with your free proof</span>':(p.perOrder?'<span class="fbulk">Starting price per order, not per piece</span>':'<span class="fbulk">or '+fmt(bulkTotal)+' for 1,000 '+pu+' in bulk</span><span class="fbulk">Top bulk tier: 10% off per piece</span>'))+'</span></button>';
   }).join("");
   document.querySelectorAll("[data-flash]").forEach(function(b){ b.addEventListener("click", function(){ openProduct(b.getAttribute("data-flash")); }); });
 }
@@ -4756,7 +4811,7 @@ var bcb=$("bottomCart"); if(bcb) bcb.addEventListener("click", openCart);
 /* ===== AVITCART DARK ARRANGEMENT v7: screenshot sections ===== */
 function railCardHtml(p, withAdd){
   return '<div class="rcard" onclick="openProduct(\''+p.id+'\')" role="button" aria-label="View '+p.name+'">'
-    + '<div class="rimg" style="background:'+p.color+'"><span class="glyph">'+p.glyph+'</span>' + (p.noimg?"":'<img src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">')
+    + '<div class="rimg" style="background:'+p.color+'"><span class="glyph">'+p.glyph+'</span>' + (p.noimg?"":'<img loading="lazy" decoding="async" fetchpriority="low" src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">')
     + (p.quote||p.perOrder?"":'<span class="disc">-10%</span>') + (p.badge?'<span class="hot">🔥 HOT</span>':"") + newChipHtml(p) + '</div>'
     + '<div class="rname">'+p.name+'</div>'
     + (p.quote
@@ -4769,7 +4824,7 @@ function railCardHtml(p, withAdd){
 }
 function recCardHtml(p){
   return '<article class="acard">'
-    + '<div class="aphoto" style="background:'+p.color+'" onclick="openProduct(\''+p.id+'\')" role="button" aria-label="View '+p.name+' options"><span class="glyph">'+p.glyph+'</span>' + (p.noimg?"":'<img src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">')
+    + '<div class="aphoto" style="background:'+p.color+'" onclick="openProduct(\''+p.id+'\')" role="button" aria-label="View '+p.name+' options"><span class="glyph">'+p.glyph+'</span>' + (p.noimg?"":'<img loading="lazy" decoding="async" fetchpriority="low" src="'+imgUrl(p.id)+'" alt="'+p.name+' printing in Lagos, Nigeria, by AvitPrint" title="'+p.name+' printing in Lagos, Nigeria by AvitPrint" onerror="this.remove()">')
     + (p.quote||p.perOrder?"":'<span class="disc">-10%</span>') + (p.badge?'<span class="hot">🔥 HOT</span>':"") + newChipHtml(p) + '</div>'
     + '<div class="abody"><h3 class="aname" onclick="openProduct(\''+p.id+'\')" role="button">'+p.name+'</h3>'
     + (p.quote
@@ -4861,7 +4916,7 @@ function timelineHtml(o){
 function orderDetailHtml(o){
   var itemsHtml = o.items.map(function(it){ return '<div class="kv"><span>'+esc(it.name)+' × '+it.qty.toLocaleString()+' '+esc(it.unit)+'</span><b>'+(isQuoteId(it.pid)?"Price on quote":fmt(it.total))+'</b></div>'; }).join("");
   var designs = o.items.filter(function(it){ return it.design && it.design.preview; });
-  var designHtml = designs.length ? designs.map(function(it){ return '<div class="mo-design"><img src="'+it.design.preview+'" alt="Saved design for '+esc(it.name)+'"><span><b style="color:var(--ink)">'+esc(it.name)+'</b> · saved design: '+esc(it.design.summary)+'</span></div>'; }).join("") : "";
+  var designHtml = designs.length ? designs.map(function(it){ return '<div class="mo-design"><img loading="lazy" decoding="async" fetchpriority="low" src="'+it.design.preview+'" alt="Saved design for '+esc(it.name)+'"><span><b style="color:var(--ink)">'+esc(it.name)+'</b> · saved design: '+esc(it.design.summary)+'</span></div>'; }).join("") : "";
   return '<div style="border:1px solid var(--border);border-radius:11px;padding:10px 12px;margin-top:12px;background:var(--surface)">'
     + '<div class="kv" style="border-bottom:0;padding-top:0"><span>Order number</span><b>'+o.no+'</b></div>'
     + itemsHtml
@@ -5099,7 +5154,7 @@ function orderCardHtml(o, oi){
   var d = o.items.filter(function(it){ return it.design && it.design.preview; })[0];
   return '<div class="my-order"><div class="mo-top"><b>'+o.no+'</b><span class="demo-tag">'+(o.guest?"GUEST":"ORDER")+'</span></div>'
     + '<p>'+esc(names)+'<br>Total '+fmt(o.total)+(hasQ?' + items priced on quote':'')+' · '+fmtDate(o.date)+' · Status: Order placed</p>'
-    + (d ? '<div class="mo-design"><img src="'+d.design.preview+'" alt="Saved design preview"><span>Saved design: '+esc(d.design.summary)+'</span></div>' : '')
+    + (d ? '<div class="mo-design"><img loading="lazy" decoding="async" fetchpriority="low" src="'+d.design.preview+'" alt="Saved design preview"><span>Saved design: '+esc(d.design.summary)+'</span></div>' : '')
     + '<div class="mo-actions"><button type="button" class="brand" data-reorder="'+oi+'">Reorder this job</button><button type="button" data-trackone="'+esc(o.no)+'">Track job</button></div></div>';
 }
 function bindOrderCards(box){
@@ -5150,7 +5205,7 @@ function renderAccount(){
   if(!savedDesigns.length){ db.innerHTML='<p class="acct-empty">No saved designs yet. Open any product, tap Design it yourself, and save a design, it will show here.</p>'; }
   else {
     db.innerHTML = savedDesigns.map(function(d){
-      return '<div class="my-order"><div class="mo-design" style="margin-top:0"><img src="'+d.preview+'" alt="Saved design preview for '+esc(d.productName)+'"><span><b style="color:var(--ink)">'+esc(d.productName)+'</b><br>'+esc(d.summary)+'</span></div><div class="mo-actions"><button type="button" data-usdesign="'+esc(d.productId)+'">Open product</button></div></div>';
+      return '<div class="my-order"><div class="mo-design" style="margin-top:0"><img loading="lazy" decoding="async" fetchpriority="low" src="'+d.preview+'" alt="Saved design preview for '+esc(d.productName)+'"><span><b style="color:var(--ink)">'+esc(d.productName)+'</b><br>'+esc(d.summary)+'</span></div><div class="mo-actions"><button type="button" data-usdesign="'+esc(d.productId)+'">Open product</button></div></div>';
     }).join("");
     db.querySelectorAll("[data-usdesign]").forEach(function(b){ b.addEventListener("click", function(){ closeAccount(); openProduct(b.getAttribute("data-usdesign")); }); });
   }
